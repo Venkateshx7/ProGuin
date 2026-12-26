@@ -157,6 +157,24 @@ def status_text(completed):
     return "Done" if completed else "Not Done"
 
 
+def format_task_end(task):
+    """Prefer a recorded end over a display-only estimate."""
+    if task.get("ends_at"):
+        return f"(Ends: {task['ends_at']})"
+
+    scheduled = task.get("scheduled_start")
+    minutes = task.get("timer_minutes")
+    if not scheduled or minutes is None:
+        return ""
+
+    try:
+        start = datetime.strptime(scheduled, SCHEDULE_FMT)
+        end = start + timedelta(minutes=minutes)
+    except (ValueError, TypeError, OverflowError):
+        return ""
+    return f"(Ends (Scheduled): {end.strftime(SCHEDULE_FMT)})"
+
+
 def list_tasks(page):
     """List all tasks with formatted output."""
     print("\n" + page["title"])
@@ -164,22 +182,24 @@ def list_tasks(page):
         print("No tasks yet")
         return
     for id, task in enumerate(page["tasks"], start=1):
-        timer_display = (
-            f"{task['timer_minutes']}m" if task["timer_minutes"] is not None else "-"
-        )
+        minutes = task.get("timer_minutes")
+        timer_display = f"{minutes}m" if minutes is not None else "-"
         reward_display = f"{task['reward']}" if task["reward"] is not None else ""
-        scheduled_display = (
-            f"{task['scheduled_start']}" if task["scheduled_start"] is not None else ""
-        )
+        scheduled_display = task.get("scheduled_start") or ""
         status = status_text(task["completed"])
         checkbox = "(🟢)" if task["completed"] else "[🟡]"
 
-        started = f" (Started: {task['started_at']})" if task["started_at"] else ""
-        ends = f" (Ends: {task['ends_at']})" if task["ends_at"] else ""
-
-        print(
-            f"\n {checkbox} {task['name']} \n   Time: {timer_display} \n   Reward: {reward_display} \n   Scheduled to: {scheduled_display} \n   Started: {started} \n   Ends: {ends} \n   Status: {status} \n   ID: {id}"
-        )
+        print(f"\n {checkbox} {task['name']}")
+        print(f"   Time: {timer_display}")
+        print(f"   Reward: {reward_display}")
+        print(f"   Scheduled to: {scheduled_display}")
+        if task["started_at"]:
+            print(f"   (Started: {task['started_at']})")
+        ends = format_task_end(task)
+        if ends:
+            print(f"   {ends}")
+        print(f"   Status: {status}")
+        print(f"   ID: {id}")
 
 
 def get_task_index(page, prompt):
